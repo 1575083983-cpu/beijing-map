@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>北京市行政区划图</title>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+      background: #0d1b2a;
+      color: #e8edf2;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── 顶部标题栏 ── */
+    .header {
+      background: linear-gradient(135deg, #0d1b2a 0%, #1a3a5c 100%);
+      padding: 16px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(64,156,255,0.3);
+      box-shadow: 0 2px 12px rgba(0,0,0,0.5);
+      flex-shrink: 0;
+    }
+    .header-left { display: flex; align-items: center; gap: 14px; }
+    .header-icon {
+      width: 44px; height: 44px;
+      background: linear-gradient(135deg, #409cff, #0055b3);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+    }
+    .header h1 { font-size: 22px; font-weight: 700; letter-spacing: 2px; color: #e8f4ff; }
+    .header .sub { font-size: 12px; color: #7aadcf; margin-top: 2px; }
+    .header-right { font-size: 12px; color: #7aadcf; text-align: right; line-height: 1.8; }
+    .badge {
+      display: inline-block;
+      background: rgba(64,156,255,0.15);
+      border: 1px solid rgba(64,156,255,0.4);
+      border-radius: 12px;
+      padding: 2px 10px;
+      font-size: 11px;
+      color: #73c2fb;
+    }
+
+    /* ── 地图容器 ── */
+    .map-wrapper {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+    #map {
+      width: 100%;
+      height: 100%;
+      background: #0d1b2a;
+    }
+
+    /* ── 图例 ── */
+    .legend {
+      position: absolute;
+      bottom: 32px;
+      right: 20px;
+      background: rgba(13,27,42,0.92);
+      border: 1px solid rgba(64,156,255,0.3);
+      border-radius: 10px;
+      padding: 14px 18px;
+      z-index: 1000;
+      min-width: 220px;
+      backdrop-filter: blur(6px);
+    }
+    .legend h3 { font-size: 13px; color: #73c2fb; margin-bottom: 10px; letter-spacing: 1px; border-bottom: 1px solid rgba(64,156,255,0.2); padding-bottom: 6px; }
+    .legend-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px 14px;
+    }
+    .legend-item {
+      display: flex; align-items: center; gap: 7px;
+      font-size: 11.5px; color: #c8dde8;
+    }
+    .legend-dot {
+      width: 12px; height: 12px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+
+    /* ── 信息面板 ── */
+    .info-panel {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      background: rgba(13,27,42,0.92);
+      border: 1px solid rgba(64,156,255,0.3);
+      border-radius: 10px;
+      padding: 14px 18px;
+      z-index: 1000;
+      min-width: 200px;
+      backdrop-filter: blur(6px);
+      transition: all 0.2s;
+    }
+    .info-panel h3 { font-size: 12px; color: #73c2fb; margin-bottom: 8px; }
+    .info-panel .hint { font-size: 11px; color: #7aadcf; }
+    .info-panel .district-name { font-size: 18px; font-weight: 700; color: #e8f4ff; margin-bottom: 4px; display: none; }
+    .info-panel .district-code { font-size: 11px; color: #7aadcf; display: none; }
+    .info-panel .district-type { font-size: 11px; color: #73c2fb; display: none; margin-top: 4px; }
+
+    /* ── 统计条 ── */
+    .stats-bar {
+      position: absolute;
+      bottom: 32px;
+      left: 20px;
+      background: rgba(13,27,42,0.92);
+      border: 1px solid rgba(64,156,255,0.3);
+      border-radius: 10px;
+      padding: 12px 18px;
+      z-index: 1000;
+      display: flex;
+      gap: 24px;
+      backdrop-filter: blur(6px);
+    }
+    .stat-item { text-align: center; }
+    .stat-num { font-size: 20px; font-weight: 700; color: #409cff; }
+    .stat-label { font-size: 10px; color: #7aadcf; margin-top: 2px; }
+
+    /* ── Leaflet 覆盖 ── */
+    .leaflet-control-attribution { background: rgba(13,27,42,0.7) !important; color: #4a6b80 !important; font-size: 10px !important; }
+    .leaflet-control-zoom a { background: rgba(13,27,42,0.9) !important; color: #73c2fb !important; border-color: rgba(64,156,255,0.3) !important; }
+    .leaflet-control-zoom a:hover { background: rgba(64,156,255,0.2) !important; }
+    .leaflet-popup-content-wrapper { background: rgba(13,27,42,0.96) !important; border: 1px solid rgba(64,156,255,0.4) !important; color: #e8edf2 !important; border-radius: 8px !important; }
+    .leaflet-popup-tip { background: rgba(13,27,42,0.96) !important; }
+    .leaflet-popup-close-button { color: #73c2fb !important; }
+
+    /* ── 移动端适配 ── */
+    @media (max-width: 600px) {
+      .header { padding: 10px 14px; }
+      .header h1 { font-size: 16px; letter-spacing: 1px; }
+      .header-icon { width: 34px; height: 34px; font-size: 16px; }
+      .header-right { display: none; }
+      .info-panel { top: 10px; left: 10px; min-width: 160px; padding: 10px 14px; }
+      .stats-bar { bottom: 10px; left: 10px; gap: 14px; padding: 8px 12px; }
+      .stat-num { font-size: 16px; }
+      .legend { bottom: 10px; right: 10px; min-width: 180px; padding: 10px 14px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <div class="header-icon">🗺️</div>
+    <div>
+      <h1>北京市行政区划图</h1>
+      <div class="sub">Beijing Administrative Districts Map</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <span class="badge">16 个市辖区</span>&nbsp;
+    <span class="badge">WGS-84 坐标系</span><br/>
+    <span style="margin-top:4px;display:block;">数据来源：国家统计局 · 阿里云 DataV</span>
+  </div>
+</div>
+
+<div class="map-wrapper">
+  <div id="map"></div>
+
+  <!-- 信息面板 -->
+  <div class="info-panel" id="infoPanel">
+    <h3>📍 区域信息</h3>
+    <div class="district-name" id="dName"></div>
+    <div class="district-code" id="dCode"></div>
+    <div class="district-type" id="dType"></div>
+    <div class="hint" id="dHint">将鼠标悬停在地图上的行政区上查看详情</div>
+  </div>
+
+  <!-- 底部统计 -->
+  <div class="stats-bar">
+    <div class="stat-item"><div class="stat-num">16</div><div class="stat-label">市辖区</div></div>
+    <div class="stat-item"><div class="stat-num">16411</div><div class="stat-label">面积(km²)</div></div>
+    <div class="stat-item"><div class="stat-num">2185</div><div class="stat-label">常住人口(万)</div></div>
+    <div class="stat-item"><div class="stat-num">1</div><div class="stat-label">直辖市</div></div>
+  </div>
+
+  <!-- 图例 -->
+  <div class="legend">
+    <h3>🏙️ 功能区分类</h3>
+    <div class="legend-grid" id="legendGrid"></div>
+  </div>
+</div>
+
+<script>
+// ── 区域分类与颜色配置 ──
+const DISTRICT_CONFIG = {
+  "东城区": { color: "#1e6fb5", fill: "rgba(30,111,181,0.55)", type: "首都功能核心区", order: 1 },
+  "西城区": { color: "#1e6fb5", fill: "rgba(30,111,181,0.55)", type: "首都功能核心区", order: 2 },
+  "朝阳区": { color: "#1a7a5e", fill: "rgba(26,122,94,0.55)",  type: "城市功能拓展区", order: 3 },
+  "丰台区": { color: "#1a7a5e", fill: "rgba(26,122,94,0.55)",  type: "城市功能拓展区", order: 4 },
+  "石景山区":{ color: "#1a7a5e", fill: "rgba(26,122,94,0.55)", type: "城市功能拓展区", order: 5 },
+  "海淀区": { color: "#1a7a5e", fill: "rgba(26,122,94,0.55)",  type: "城市功能拓展区", order: 6 },
+  "门头沟区":{ color: "#6b4c9a", fill: "rgba(107,76,154,0.55)",type: "城市发展新区",   order: 7 },
+  "房山区": { color: "#6b4c9a", fill: "rgba(107,76,154,0.55)", type: "城市发展新区",   order: 8 },
+  "通州区": { color: "#6b4c9a", fill: "rgba(107,76,154,0.55)", type: "城市发展新区",   order: 9 },
+  "顺义区": { color: "#6b4c9a", fill: "rgba(107,76,154,0.55)", type: "城市发展新区",   order: 10 },
+  "昌平区": { color: "#6b4c9a", fill: "rgba(107,76,154,0.55)", type: "城市发展新区",   order: 11 },
+  "大兴区": { color: "#6b4c9a", fill: "rgba(107,76,154,0.55)", type: "城市发展新区",   order: 12 },
+  "怀柔区": { color: "#7a4f28", fill: "rgba(122,79,40,0.55)",  type: "生态涵养区",     order: 13 },
+  "平谷区": { color: "#7a4f28", fill: "rgba(122,79,40,0.55)",  type: "生态涵养区",     order: 14 },
+  "密云区": { color: "#7a4f28", fill: "rgba(122,79,40,0.55)",  type: "生态涵养区",     order: 15 },
+  "延庆区": { color: "#7a4f28", fill: "rgba(122,79,40,0.55)",  type: "生态涵养区",     order: 16 },
+};
+
+const CATEGORY_LEGEND = [
+  { label: "首都功能核心区", color: "rgba(30,111,181,0.8)" },
+  { label: "城市功能拓展区", color: "rgba(26,122,94,0.8)" },
+  { label: "城市发展新区",   color: "rgba(107,76,154,0.8)" },
+  { label: "生态涵养区",     color: "rgba(122,79,40,0.8)" },
+];
+
+// ── 渲染图例 ──
+const legendGrid = document.getElementById("legendGrid");
+CATEGORY_LEGEND.forEach(c => {
+  legendGrid.innerHTML += `
+    <div class="legend-item">
+      <div class="legend-dot" style="background:${c.color}"></div>
+      <span>${c.label}</span>
+    </div>`;
+});
+
+// ── 初始化地图 ──
+const map = L.map("map", {
+  center: [40.15, 116.4],
+  zoom: 9,
+  zoomControl: true,
+  attributionControl: true,
+});
+
+// 深色底图（CartoDB Dark Matter）
+L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  subdomains: "abcd",
+  maxZoom: 19
+}).addTo(map);
+
+// ── 加载 GeoJSON 并绘制 ──
+let geojsonLayer;
+let lastHighlighted = null;
+
+fetch("https://geo.datav.aliyun.com/areas_v3/bound/110000_full.json")
+  .then(r => r.json())
+  .then(data => {
+    geojsonLayer = L.geoJSON(data, {
+      style: feature => {
+        const name = feature.properties.name;
+        const cfg = DISTRICT_CONFIG[name] || { color: "#409cff", fill: "rgba(64,156,255,0.4)" };
+        return {
+          color: cfg.color,
+          weight: 2,
+          opacity: 1,
+          fillColor: cfg.fill,
+          fillOpacity: 0.6,
+          dashArray: null,
+        };
+      },
+      onEachFeature: (feature, layer) => {
+        const name = feature.properties.name;
+        const code = feature.properties.adcode;
+        const cfg = DISTRICT_CONFIG[name] || {};
+
+        // 添加区名 Tooltip（始终显示）
+        layer.bindTooltip(name, {
+          permanent: true,
+          direction: "center",
+          className: "district-label",
+          offset: [0, 0],
+        });
+
+        // Popup 详情
+        layer.bindPopup(`
+          <div style="padding:6px 4px">
+            <div style="font-size:16px;font-weight:700;color:#e8f4ff;margin-bottom:6px">${name}</div>
+            <div style="font-size:12px;color:#7aadcf">行政区划代码：${code}</div>
+            <div style="font-size:12px;color:#73c2fb;margin-top:4px">功能定位：${cfg.type || '—'}</div>
+          </div>
+        `);
+
+        // Hover 高亮
+        layer.on("mouseover", () => {
+          layer.setStyle({ weight: 3, fillOpacity: 0.85, color: "#73c2fb" });
+          layer.bringToFront();
+
+          document.getElementById("dName").textContent = name;
+          document.getElementById("dCode").textContent = "行政区划代码：" + code;
+          document.getElementById("dType").textContent = "功能定位：" + (cfg.type || "—");
+          document.getElementById("dName").style.display = "block";
+          document.getElementById("dCode").style.display = "block";
+          document.getElementById("dType").style.display = "block";
+          document.getElementById("dHint").style.display = "none";
+          lastHighlighted = layer;
+        });
+
+        layer.on("mouseout", () => {
+          geojsonLayer.resetStyle(layer);
+          document.getElementById("dName").style.display = "none";
+          document.getElementById("dCode").style.display = "none";
+          document.getElementById("dType").style.display = "none";
+          document.getElementById("dHint").style.display = "block";
+        });
+      }
+    }).addTo(map);
+
+    // 自动适配视图
+    map.fitBounds(geojsonLayer.getBounds(), { padding: [20, 20] });
+  })
+  .catch(err => {
+    console.error("GeoJSON 加载失败", err);
+    document.getElementById("dHint").textContent = "⚠️ 地图数据加载失败，请检查网络连接后刷新页面。";
+  });
+</script>
+
+<!-- 自定义 Tooltip 样式（区名标签） -->
+<style>
+  .district-label {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    color: #ffffff !important;
+    font-family: "Microsoft YaHei", sans-serif !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    text-shadow: 0 0 4px #000, 0 0 8px rgba(0,0,0,0.9), 1px 1px 2px #000 !important;
+    white-space: nowrap !important;
+    pointer-events: none !important;
+  }
+  .district-label::before { display: none !important; }
+</style>
+
+</body>
+</html>
